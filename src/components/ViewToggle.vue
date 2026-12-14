@@ -23,14 +23,14 @@ const VIEWS = [
       :title="option.label"
       @click="$emit('view', option.id)"
     >
-      <component :is="option.icon" :size="15" />
+      <component :is="option.icon" :size="17" />
     </button>
   </div>
 </template>
 
 <style scoped>
 .view button {
-  width: 32px;
-  height: 30px;
+  width: 40px;
+  height: 36px;
 }
 </style>

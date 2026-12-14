@@ -410,7 +410,7 @@ export function linkExtension(url: URL): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
 }
 
-export type LinkFilter = 'mp4' | 'mkv' | 'avi' | 'mov' | 'wmv' | 'webm' | 'website' | 'other'
+export type LinkFilter = 'mp4' | 'mkv' | 'avi' | 'mov' | 'wmv' | 'other'
 
 export const LINK_FILTERS: { id: LinkFilter; label: string }[] = [
   { id: 'mp4', label: 'MP4' },
@@ -418,17 +418,13 @@ export const LINK_FILTERS: { id: LinkFilter; label: string }[] = [
   { id: 'avi', label: 'AVI' },
   { id: 'mov', label: 'MOV' },
   { id: 'wmv', label: 'WMV' },
-  { id: 'webm', label: 'WEBM' },
-  { id: 'website', label: 'Websites' },
   { id: 'other', label: 'Other' },
 ]
 
-const VIDEO_FILTERS = new Set<string>(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'webm'])
-const PAGE_EXTENSIONS = new Set(['', 'html', 'htm', 'xhtml', 'php', 'asp', 'aspx', 'jsp'])
+const VIDEO_FILTERS = new Set<string>(['mp4', 'mkv', 'avi', 'mov', 'wmv'])
 
 /**
  * Which filter a link belongs to, by its address alone: rows can't ask each server.
- * A web address without a file extension counts as a website.
  */
 export function linkFilterOf(link: string): LinkFilter {
   let url: URL
@@ -440,5 +436,5 @@ export function linkFilterOf(link: string): LinkFilter {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'other'
   const extension = linkExtension(url)
   if (VIDEO_FILTERS.has(extension)) return extension as LinkFilter
-  return PAGE_EXTENSIONS.has(extension) ? 'website' : 'other'
+  return 'other'
 }

@@ -122,7 +122,7 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div class="url-input">
     <label class="box field-box">
-      <Link class="icon" :size="16" />
+      <Link class="icon" :size="18" />
       <span class="field">
         <input
           ref="inputEl"
@@ -188,7 +188,7 @@ function onKeydown(event: KeyboardEvent) {
   display: flex;
   gap: 10px;
   align-items: center;
-  height: 42px;
+  height: 44px;
   padding: 0 6px 0 14px;
   background: var(--field);
   border: 1px solid var(--field-border);
@@ -209,7 +209,7 @@ function onKeydown(event: KeyboardEvent) {
 input,
 .shown,
 .ghost {
-  font-size: 15px;
+  font-size: 17px;
 }
 
 input {
@@ -230,7 +230,7 @@ input.masked {
   inset: 0;
   display: block;
   overflow: hidden;
-  line-height: 40px;
+  line-height: 42px;
   white-space: pre;
   pointer-events: none;
 }

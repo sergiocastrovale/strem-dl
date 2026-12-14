@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { EyeOff } from '@lucide/vue'
+import { Eye, EyeOff } from '@lucide/vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import EmptyState from '../components/EmptyState.vue'
 import PosterImage from '../components/PosterImage.vue'
 import { watchPathKey } from '../lib/db'
 import { showToast } from '../lib/toast'
@@ -43,8 +44,13 @@ function trail(entry: WatchEntry) {
 
     <div v-if="error || watchlist.error.value" class="failed" role="alert">{{ error || watchlist.error.value }}</div>
 
-    <div v-if="!watchlist.items.value.length" class="empty">Click the eye on any folder to watch it.</div>
-    <div class="rows">
+    <EmptyState
+      v-if="!watchlist.items.value.length"
+      :icon="Eye"
+      title="You don't have anything in your watchlist."
+      hint="Click the eye icon on any folder to add it to the list and keep track of its changes."
+    />
+    <div v-else class="rows">
       <div
         v-for="entry in watchlist.items.value"
         :key="`${entry.url} ${watchPathKey(entry.path)}`"
@@ -80,8 +86,8 @@ function trail(entry: WatchEntry) {
 
 .head {
   display: flex;
-  gap: 12px;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 4px;
 }
 
 h1 {
@@ -89,11 +95,6 @@ h1 {
 }
 
 .sub {
-  color: var(--muted);
-}
-
-.empty {
-  padding: 40px 0;
   color: var(--muted);
 }
 

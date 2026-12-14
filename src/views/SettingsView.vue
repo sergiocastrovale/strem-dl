@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Folder, Loader, Minus, Plus, RefreshCw } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import CheckBox from '../components/CheckBox.vue'
 import DependencyRow from '../components/DependencyRow.vue'
 import { DEPENDENCY_PURPOSE, useDependencies, type DependencyId } from '../lib/dependencies'
 import { canPickFolder, pickFolder } from '../lib/platform'
@@ -127,6 +128,20 @@ async function checkUpdates() {
     </section>
 
     <section class="setting">
+      <div class="label">Folders</div>
+      <div class="toggle" :class="{ off: !desktop }">
+        <CheckBox
+          :state="settings.titleFolders.value ? 'on' : 'off'"
+          label="Save each film or show in its own folder"
+          @toggle="desktop && settings.setTitleFolders(!settings.titleFolders.value)"
+        />
+        <span @click="desktop && settings.setTitleFolders(!settings.titleFolders.value)">Save each film or show in its own folder</span>
+      </div>
+      <div v-if="desktop" class="help">New downloads go in a folder named after the title, like Bluey, inside the download folder. Downloads already started stay where they are.</div>
+      <div v-else class="help">Only the desktop app chooses where files go.</div>
+    </section>
+
+    <section class="setting">
       <div class="label">Dependencies</div>
       <div v-if="desktop" class="help">Programs that save video streams, kept in the app's own folder.</div>
       <div v-else class="help">Programs that save video streams. Only the desktop app can run them.</div>
@@ -158,6 +173,19 @@ async function checkUpdates() {
 </template>
 
 <style scoped>
+.toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle.off {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .page {
   display: flex;
   flex-direction: column;

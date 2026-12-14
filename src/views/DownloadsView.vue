@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowUpRight, ClipboardCopy, ExternalLink, FolderOpen, Pause, Play, Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ArrowUpRight, ClipboardCopy, Download, ExternalLink, FolderOpen, Pause, Play, RotateCcw, Trash2, Zap } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CheckBox from '../components/CheckBox.vue'
+import EmptyState from '../components/EmptyState.vue'
 import { canOpen, linkHost } from '../lib/addon'
 import {
   displayName,
@@ -17,7 +18,27 @@ import { copyText, openLink, showInFolder } from '../lib/platform'
 import { metaLine } from '../lib/streamMeta'
 import { showToast } from '../lib/toast'
 
-type Filter = 'all' | 'active' | 'finished'
+type Filter = 'all' | 'active' | 'failed' | 'finished'
+type SortKey = 'name' | 'size' | 'progress' | 'status' | 'speed' | 'eta'
+
+const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'size', label: 'Size', right: true },
+  { key: 'progress', label: 'Progress' },
+  { key: 'status', label: 'Status' },
+  { key: 'speed', label: 'Speed' },
+  { key: 'eta', label: 'ETA' },
+]
+
+/** Roughly how far along each status is, for sorting by it. */
+const STATUS_ORDER: Record<DownloadEntry['status'], number> = {
+  downloading: 0,
+  queued: 1,
+  paused: 2,
+  failed: 3,
+  opened: 4,
+  done: 5,
+}
 
 const STATUS_LABELS: Record<DownloadEntry['status'], string> = {
   opened: 'Opened',
@@ -32,6 +53,8 @@ const downloads = useDownloads()
 const router = useRouter()
 const error = ref<string | null>(null)
 const filter = ref<Filter>('all')
+/** Null keeps the list's own order: newest first. */
+const sort = ref<{ key: SortKey; descending: boolean } | null>(null)
 const selected = ref(new Set<string>())
 const focused = ref<string | null>(null)
 /** Where a shift-click extends from. */
@@ -43,10 +66,12 @@ const isFinished = (entry: DownloadEntry) => entry.status === 'done' || entry.st
 const all = downloads.items
 const countOf = (status: DownloadEntry['status']) => all.value.filter((entry) => entry.status === status).length
 const finishedCount = computed(() => all.value.filter(isFinished).length)
+const failedCount = computed(() => countOf('failed'))
 
 const filters = computed<{ id: Filter; label: string; count: number }[]>(() => [
   { id: 'all', label: 'All', count: all.value.length },
-  { id: 'active', label: 'Active', count: all.value.length - finishedCount.value },
+  { id: 'active', label: 'Active', count: all.value.length - finishedCount.value - failedCount.value },
+  { id: 'failed', label: 'Failed', count: failedCount.value },
   { id: 'finished', label: 'Done', count: finishedCount.value },
 ])
 
@@ -56,16 +81,67 @@ const summary = computed(() =>
     : `${countOf('opened')} opened · Downloads run in the desktop app`,
 )
 
-const visible = computed(() =>
-  all.value.filter((entry) => {
-    if (filter.value === 'all') return true
-    return filter.value === 'finished' ? isFinished(entry) : !isFinished(entry)
-  }),
-)
+function shows(entry: DownloadEntry): boolean {
+  if (filter.value === 'all') return true
+  if (filter.value === 'finished') return isFinished(entry)
+  if (filter.value === 'failed') return entry.status === 'failed'
+  return !isFinished(entry) && entry.status !== 'failed'
+}
+
+/** What a column sorts by. Null for nothing to show, which goes last either way. */
+function sortValue(entry: DownloadEntry, key: SortKey): string | number | null {
+  switch (key) {
+    case 'name':
+      return displayName(entry).toLocaleLowerCase()
+    case 'size':
+      return entry.totalBytes ?? (entry.doneBytes || null)
+    case 'progress':
+      return entry.status === 'opened' ? null : (percentOf(entry) ?? 0)
+    case 'status':
+      return STATUS_ORDER[entry.status]
+    case 'speed':
+      return entry.status === 'downloading' ? downloads.speedOf(entry.url) || null : null
+    case 'eta':
+      return etaSeconds(entry)
+  }
+}
+
+const visible = computed(() => {
+  const rows = all.value.filter(shows)
+  const order = sort.value
+  if (!order) return rows
+  const sign = order.descending ? -1 : 1
+  // Stable, so equal rows keep newest first.
+  return rows
+    .map((entry) => ({ entry, value: sortValue(entry, order.key) }))
+    .sort((a, b) => {
+      if (a.value === null || b.value === null) return a.value === b.value ? 0 : a.value === null ? 1 : -1
+      if (typeof a.value === 'string') return sign * a.value.localeCompare(b.value as string)
+      return sign * (a.value - (b.value as number))
+    })
+    .map(({ entry }) => entry)
+})
+
+/** Up, then down, then back to newest first. */
+function sortBy(key: SortKey) {
+  const current = sort.value
+  if (current?.key !== key) sort.value = { key, descending: false }
+  else if (!current.descending) sort.value = { key, descending: true }
+  else sort.value = null
+}
+
+const ariaSort = (key: SortKey) => (sort.value?.key !== key ? 'none' : sort.value.descending ? 'descending' : 'ascending')
+const emptyText = computed(() => {
+  if (all.value.length) return { title: 'Nothing here with this filter.', hint: 'Pick another filter to see the rest of your downloads.' }
+  const hint = downloads.managed ? 'Double-click a link on Home to download it.' : 'Links to files you open on Home show up here.'
+  return { title: "You don't have any downloads yet.", hint }
+})
 const chosen = computed(() => all.value.filter((entry) => selected.value.has(entry.url)))
 const detail = computed(() => visible.value.find((entry) => entry.url === focused.value) ?? null)
 const canPause = computed(() => chosen.value.some((entry) => entry.status === 'queued' || entry.status === 'downloading'))
 const canResume = computed(() => chosen.value.some((entry) => entry.status === 'paused' || entry.status === 'failed'))
+const canForce = (entry: DownloadEntry) => entry.status === 'queued' || entry.status === 'paused' || entry.status === 'failed'
+const canForceStart = computed(() => downloads.managed && chosen.value.some(canForce))
 
 // Rows hidden by a filter or removed shouldn't stay secretly selected.
 watch(visible, (rows) => {
@@ -74,7 +150,8 @@ watch(visible, (rows) => {
   if (kept.length !== selected.value.size) selected.value = new Set(kept)
 })
 
-function click(entry: DownloadEntry, event: MouseEvent) {
+/** The checkbox adds to the selection. Shift adds everything from the last one ticked. */
+function toggle(entry: DownloadEntry, event: MouseEvent) {
   const next = new Set(selected.value)
   if (event.shiftKey && anchor) {
     const urls = visible.value.map((row) => row.url)
@@ -88,6 +165,13 @@ function click(entry: DownloadEntry, event: MouseEvent) {
   }
   selected.value = next
   focused.value = entry.url
+}
+
+/** Clicking a row picks only that one, and shows its details. */
+function click(entry: DownloadEntry) {
+  anchor = entry.url
+  focused.value = entry.url
+  selected.value = new Set([entry.url])
 }
 
 function move(step: number) {
@@ -110,6 +194,9 @@ async function act(run: () => Promise<unknown>, failure: string) {
   }
 }
 
+const forceStartChosen = () =>
+  act(() => Promise.all(chosen.value.filter(canForce).map((entry) => downloads.forceStart(entry.url))), "Couldn't start")
+const retry = (entry: DownloadEntry) => act(() => downloads.resume(entry.url), "Couldn't retry")
 const resumeChosen = () => act(() => Promise.all(chosen.value.map((entry) => downloads.resume(entry.url))), "Couldn't resume")
 const pauseChosen = () => act(() => Promise.all(chosen.value.map((entry) => downloads.pause(entry.url))), "Couldn't pause")
 const removeChosen = () => act(() => Promise.all(chosen.value.map((entry) => downloads.remove(entry.url))), "Couldn't remove")
@@ -139,13 +226,13 @@ function reveal(entry: DownloadEntry) {
   }, "Couldn't show the file")
 }
 
-/** Pause or start what's unfinished, and show what's saved. Ctrl and Shift are for selecting. */
-function doubleClick(entry: DownloadEntry, event: MouseEvent) {
-  if (!downloads.managed || event.ctrlKey || event.metaKey || event.shiftKey) return
+/** Pause what's running, start anything else now whatever the limit, and show what's saved. */
+function doubleClick(entry: DownloadEntry) {
+  if (!downloads.managed) return
   const { status, url } = entry
   if (status === 'done') reveal(entry)
-  else if (status === 'queued' || status === 'downloading') act(() => downloads.pause(url), "Couldn't pause")
-  else if (status === 'paused' || status === 'failed') act(() => downloads.resume(url), "Couldn't resume")
+  else if (status === 'downloading') act(() => downloads.pause(url), "Couldn't pause")
+  else if (canForce(entry)) act(() => downloads.forceStart(url), "Couldn't start")
 }
 
 function browse(entry: DownloadEntry) {
@@ -172,11 +259,16 @@ function speedText(entry: DownloadEntry) {
   return speed ? `${formatBytes(speed)}/s` : ''
 }
 
+function etaSeconds(entry: DownloadEntry): number | null {
+  const speed = downloads.speedOf(entry.url)
+  if (entry.status !== 'downloading' || !speed || !entry.totalBytes) return null
+  return (entry.totalBytes - entry.doneBytes) / speed
+}
+
 function etaText(entry: DownloadEntry) {
   if (entry.status === 'queued') return 'waiting'
-  const speed = downloads.speedOf(entry.url)
-  if (entry.status !== 'downloading' || !speed || !entry.totalBytes) return ''
-  return formatDuration((entry.totalBytes - entry.doneBytes) / speed)
+  const seconds = etaSeconds(entry)
+  return seconds === null ? '' : formatDuration(seconds)
 }
 
 const statusText = (entry: DownloadEntry) => (entry.status === 'downloading' && downloads.stageOf(entry.url)) || STATUS_LABELS[entry.status]
@@ -186,32 +278,57 @@ const statusText = (entry: DownloadEntry) => (entry.status === 'downloading' && 
   <div class="page">
     <div class="header">
       <h1 class="page-title">Downloads</h1>
-      <span class="summary">{{ summary }}</span>
-      <span class="grow" />
-      <button class="btn action" type="button" :disabled="!canResume" @click="resumeChosen"><Play :size="13" />Resume</button>
-      <button class="btn action" type="button" :disabled="!canPause" @click="pauseChosen"><Pause :size="13" />Pause</button>
-      <button class="btn action" type="button" :disabled="!chosen.length" @click="removeChosen"><Trash2 :size="13" />Remove</button>
-      <span class="divider" />
-      <div class="segmented filters" role="group" aria-label="Show">
+      <template v-if="all.length">
+        <span class="summary">{{ summary }}</span>
+        <span class="grow" />
         <button
-          v-for="option in filters"
-          :key="option.id"
+          class="btn action"
           type="button"
-          :class="{ on: filter === option.id }"
-          :aria-pressed="filter === option.id"
-          @click="filter = option.id"
+          :disabled="!canForceStart"
+          title="Start now, even if more downloads than the limit are running"
+          @click="forceStartChosen"
         >
-          {{ option.label }}<span class="filter-count mono">{{ option.count }}</span>
+          <Zap :size="13" />Force start
         </button>
-      </div>
+        <button class="btn action" type="button" :disabled="!canResume" @click="resumeChosen"><Play :size="13" />Resume</button>
+        <button class="btn action" type="button" :disabled="!canPause" @click="pauseChosen"><Pause :size="13" />Pause</button>
+        <button class="btn action" type="button" :disabled="!chosen.length" @click="removeChosen"><Trash2 :size="13" />Remove</button>
+        <span class="divider" />
+        <div class="segmented filters" role="group" aria-label="Show">
+          <button
+            v-for="option in filters"
+            :key="option.id"
+            type="button"
+            :class="{ on: filter === option.id }"
+            :aria-pressed="filter === option.id"
+            @click="filter = option.id"
+          >
+            {{ option.label }}<span class="filter-count mono">{{ option.count }}</span>
+          </button>
+        </div>
+      </template>
     </div>
 
-    <div class="table">
+    <EmptyState v-if="!visible.length" :icon="Download" :title="emptyText.title" :hint="emptyText.hint" />
+    <div v-else class="table">
       <div class="columns head mono" role="row">
-        <span /><span>Name</span><span class="right">Size</span><span>Progress</span><span>Status</span><span>Speed</span><span>ETA</span>
+        <span />
+        <button
+          v-for="column in COLUMNS"
+          :key="column.key"
+          class="sort"
+          :class="{ right: column.right, on: sort?.key === column.key }"
+          type="button"
+          role="columnheader"
+          :aria-sort="ariaSort(column.key)"
+          @click="sortBy(column.key)"
+        >
+          {{ column.label }}
+          <ArrowDown v-if="sort?.key === column.key && sort.descending" :size="12" />
+          <ArrowUp v-else-if="sort?.key === column.key" :size="12" />
+        </button>
       </div>
       <div
-        v-if="visible.length"
         class="rows"
         tabindex="0"
         role="grid"
@@ -227,10 +344,10 @@ const statusText = (entry: DownloadEntry) => (entry.status === 'downloading' && 
           :class="{ selected: selected.has(entry.url), focused: focused === entry.url }"
           role="row"
           :aria-selected="selected.has(entry.url)"
-          @click="click(entry, $event)"
-          @dblclick="doubleClick(entry, $event)"
+          @click="click(entry)"
+          @dblclick="doubleClick(entry)"
         >
-          <CheckBox :state="selected.has(entry.url) ? 'on' : 'off'" :label="`Select ${displayName(entry)}`" @toggle="click(entry, $event)" />
+          <CheckBox :state="selected.has(entry.url) ? 'on' : 'off'" :label="`Select ${displayName(entry)}`" @toggle="toggle(entry, $event)" />
           <div class="name">
             <span class="title" :title="displayName(entry)">{{ displayName(entry) }}</span>
             <span class="meta mono">{{ metaText(entry) }}</span>
@@ -248,11 +365,6 @@ const statusText = (entry: DownloadEntry) => (entry.status === 'downloading' && 
           <span class="speed mono">{{ speedText(entry) }}</span>
           <span class="eta mono">{{ etaText(entry) }}</span>
         </div>
-      </div>
-      <div v-else class="empty">
-        <template v-if="all.length">Nothing here with this filter.</template>
-        <template v-else-if="downloads.managed">No downloads yet. Double-click a link on Home to download it.</template>
-        <template v-else>No downloads yet. Links to files you open on Home show up here.</template>
       </div>
     </div>
 
@@ -279,7 +391,8 @@ const statusText = (entry: DownloadEntry) => (entry.status === 'downloading' && 
         </template>
       </div>
       <div class="detail-actions">
-        <button class="btn detail-action" type="button" :disabled="detail.status !== 'done' || !downloads.managed" @click="reveal(detail)"><FolderOpen :size="14" />Show in folder</button>
+        <button v-if="detail.status === 'failed' && downloads.managed" class="btn detail-action" type="button" @click="retry(detail)"><RotateCcw :size="14" />Retry</button>
+        <button v-else class="btn detail-action" type="button" :disabled="detail.status !== 'done' || !downloads.managed" @click="reveal(detail)"><FolderOpen :size="14" />Show in folder</button>
         <button class="btn detail-action" type="button" @click="open(detail)"><ExternalLink :size="14" />Open link</button>
         <button class="btn detail-action" type="button" @click="copy(detail)"><ClipboardCopy :size="14" />Copy link</button>
         <button class="btn-primary detail-action" type="button" @click="browse(detail)"><ArrowUpRight :size="14" />Go to addon</button>
@@ -378,6 +491,30 @@ h1 {
 .right {
   padding-right: 16px;
   text-align: right;
+}
+
+.sort {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 100%;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.sort.right {
+  justify-content: flex-end;
+}
+
+.sort:hover,
+.sort.on {
+  color: var(--text);
 }
 
 .rows {
@@ -508,16 +645,6 @@ h1 {
 .eta {
   color: var(--muted);
   font-size: 14px;
-}
-
-.empty {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  color: var(--muted);
-  text-align: center;
 }
 
 .details {

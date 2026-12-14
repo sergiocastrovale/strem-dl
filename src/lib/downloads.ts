@@ -215,6 +215,39 @@ export function displayName({ name, path }: Pick<DownloadEntry, 'name' | 'path'>
   return rest.length && episode !== holder ? `${holder} - ${episode}` : holder
 }
 
+/** The film or show a download belongs to: the catalog item in its path, if it came from one. */
+export function titleOf({ path }: Pick<DownloadEntry, 'path'>): string | null {
+  const item = [...path].reverse().find((segment) => segment.key.startsWith('meta:') || segment.key.startsWith('stream:'))
+  return item?.label ?? null
+}
+
+const RESERVED_NAMES = /^(con|prn|aux|nul|com\d|lpt\d)$/i
+
+/** A title as a folder name any system accepts. It comes from an addon, so it can't leave the folder. Null if nothing's left. */
+export function folderName(title: string): string | null {
+  const cleaned = title
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '_')
+    .trim()
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+    .slice(0, 100)
+    .trim()
+  if (!cleaned) return null
+  return RESERVED_NAMES.test(cleaned.split('.')[0]) ? `_${cleaned}` : cleaned
+}
+
+/** A folder inside another, with the separator the outer one already uses. */
+export function joinFolder(base: string, name: string): string {
+  const separator = base.includes('\\') && !base.includes('/') ? '\\' : '/'
+  return `${base.replace(/[/\\]+$/, '')}${separator}${name}`
+}
+
+/** Where a new download goes: its title's own folder inside the download folder, when there is a title. */
+export function targetFolder(base: string, entry: Pick<DownloadEntry, 'path'>, perTitle: boolean): string {
+  const title = titleOf(entry)
+  const name = perTitle && title ? folderName(title) : null
+  return name ? joinFolder(base, name) : base
+}
+
 /** What the saved link's text says about its video. */
 export const entryMeta = ({ name, url }: Pick<DownloadEntry, 'name' | 'url'>) => parseStreamMeta({ title: name, url })
 
@@ -241,6 +274,8 @@ interface Options {
   maxActive?: () => number
   /** Finds the video on a page. */
   resolve?: (url: string, options: FindOptions) => Promise<FoundVideo | null>
+  /** Save each film or show in a folder of its own. */
+  titleFolders?: () => boolean
 }
 
 const STAGE_FINDING = 'Finding video…'
@@ -256,6 +291,7 @@ export function createDownloads(
     folder = async () => null,
     maxActive = () => DEFAULT_MAX_DOWNLOADS,
     resolve = async () => null,
+    titleFolders = () => false,
   }: Options = {},
 ) {
   const items = ref<DownloadEntry[]>([])
@@ -409,8 +445,9 @@ export function createDownloads(
       }
       if (find(entry.url) !== entry) return // Removed while finding.
       finding.delete(entry.url)
-      const target = entry.filePath ? null : await folder()
-      if (!entry.filePath && !target) throw new Error('No download folder set. Choose one in Settings')
+      const base = entry.filePath ? null : await folder()
+      if (!entry.filePath && !base) throw new Error('No download folder set. Choose one in Settings')
+      const target = base && targetFolder(base, entry, titleFolders())
       const media = entry.mediaKind === 'stream' || entry.mediaKind === 'extract'
       await (engine as TransferEngine).start({
         id: entry.url,
@@ -619,6 +656,20 @@ export function createDownloads(
     await writes
   }
 
+  /** Start now, even past the limit on downloads at once. */
+  async function forceStart(url: string) {
+    const entry = find(url)
+    if (!engine || (entry?.status !== 'queued' && entry?.status !== 'paused' && entry?.status !== 'failed')) return
+    // As with resume: a failed link is likely expired.
+    if (entry.status === 'failed' && canFindAgain(entry)) entry.mediaUrl = null
+    entry.error = null
+    interactive.add(url)
+    refound.delete(url)
+    persist(entry)
+    begin(entry)
+    await writes
+  }
+
   async function pause(url: string) {
     const entry = find(url)
     if (entry?.status === 'queued') {
@@ -672,6 +723,7 @@ export function createDownloads(
     download,
     downloadMany,
     resume,
+    forceStart,
     pause,
     remove,
     /** Start what the limit now allows. Call after raising it. */
@@ -691,6 +743,7 @@ function createShared() {
     folder: async () => settings.downloadFolder.value,
     maxActive: () => settings.maxDownloads.value,
     resolve: engine ? createResolver(engine.probe, createCapture(engine)) : undefined,
+    titleFolders: () => settings.titleFolders.value,
   })
   watch(settings.maxDownloads, list.refill)
   return list

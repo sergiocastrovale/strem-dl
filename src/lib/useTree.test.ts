@@ -786,7 +786,7 @@ describe('useTree', () => {
     async function loaded() {
       const tree = useTree(responder(routes()))
       await tree.open(`${BASE}/manifest.json`)
-      tree.setFilters(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'webm', 'website', 'other'])
+      tree.setFilters(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'other'])
       tree.startSearch()
       await settle(tree)
       tree.setFilters([])
@@ -809,12 +809,12 @@ describe('useTree', () => {
       expect(tree.matchCount.value).toBe(2)
     })
 
-    it('combines types, and sorts websites and everything else apart', async () => {
+    it('combines types, and puts everything else in other', async () => {
       const { tree, labels } = await loaded()
-      tree.setFilters(['mp4', 'website'])
-      expect(labels()).toEqual(['Kids', 'Filmes', 'Alpha', 'A mp4', 'A page', 'Gamma', 'C page'])
+      tree.setFilters(['mp4', 'mkv'])
+      expect(labels()).toEqual(['Kids', 'Filmes', 'Alpha', 'A mp4', 'A mkv', 'Beta', 'B mkv'])
       tree.setFilters(['other'])
-      expect(labels()).toEqual(['Kids', 'Filmes', 'Alpha', 'A magnet'])
+      expect(labels()).toEqual(['Kids', 'Filmes', 'Alpha', 'A page', 'A magnet', 'Gamma', 'C page'])
     })
 
     it('finds links not loaded yet, once the crawl reaches them', async () => {

@@ -27,6 +27,8 @@ const props = defineProps<{
   loading: boolean
   error: string | null
   allSelected: boolean
+  /** The title has a single file, which needs no choosing. */
+  sole: boolean
   copied: number | null
   isWatched: (row: VisibleRow) => boolean
   downloadOf: (row: VisibleRow) => DownloadEntry | undefined
@@ -94,8 +96,8 @@ function mosaic(node: TreeNode): (TreeNode | null)[] {
         </template>
       </nav>
       <span class="grow" />
-      <span class="count mono">{{ countText }}</span>
-      <button class="select-all" type="button" @click="$emit('selectAll')">
+      <span v-if="!sole" class="count mono">{{ countText }}</span>
+      <button v-if="!sole" class="select-all" type="button" @click="$emit('selectAll')">
         <ListChecks :size="13" />
         {{ allSelected ? 'Deselect all' : 'Select all' }}
       </button>
@@ -108,8 +110,15 @@ function mosaic(node: TreeNode): (TreeNode | null)[] {
           <div class="heading">{{ current.node.label }}</div>
           <div v-if="place" class="place">{{ place }}</div>
         </div>
-        <div v-for="row in streams" :key="row.node.uid" class="copy" @dblclick="$emit('download', row)">
-          <CheckBox class="copy-check" :state="row.check" :size="18" :label="`Select ${row.node.label}`" @toggle="$emit('check', row, $event)" />
+        <div
+          v-for="row in streams"
+          :key="row.node.uid"
+          class="copy"
+          :class="{ selected: row.check === 'on' }"
+          @click="$emit('check', row, $event)"
+          @dblclick="$emit('download', row)"
+        >
+          <CheckBox v-if="!sole" class="copy-check" :state="row.check" :size="18" :label="`Select ${row.node.label}`" @toggle="$emit('check', row, $event)" />
           <div class="copy-body">
             <StreamChips v-if="hasChips(row.node.meta)" :meta="row.node.meta ?? {}" />
             <div class="file mono">{{ row.node.meta?.filename ?? row.node.label }}</div>
@@ -571,6 +580,16 @@ function mosaic(node: TreeNode): (TreeNode | null)[] {
   background: var(--card);
   border: 1px solid var(--field-border);
   border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.copy:hover {
+  border-color: var(--strong-border);
+}
+
+.copy.selected {
+  border-color: var(--accent);
 }
 
 .copy-check {

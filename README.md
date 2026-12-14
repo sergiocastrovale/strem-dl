@@ -81,7 +81,9 @@ If a hidden window finds nothing in about 20 seconds, the page appears so you ca
 
 Those windows run other people's code, ads included. They use a separate temporary profile, block pop-ups and downloads, and can only report a video address.
 
-On the Downloads page, double-click an unfinished download to pause or start it, or a finished one to open its folder.
+On the Downloads page, click a download to see its details. Double-click a running one to pause it, any other unfinished one to start it right away, or a finished one to open its folder. **Force start** starts the ticked downloads even when more than **Downloads at once** are already running. Failed downloads have their own filter and a **Retry** button, and the column headers sort the list.
+
+New downloads go in a folder named after their film or show, like `Bluey/`, inside the download folder. Turn this off in Settings.
 
 ### Bulk and sources (desktop)
 
@@ -93,6 +95,8 @@ Tick folders or links and press **Download**. Addons often list a title on sever
 - **All copies**: all of them.
 
 A link you tick by itself is always queued. **Download** shows how many files that makes, with a **+** when part of the selection isn't loaded yet.
+
+On a film or episode page, click a file to tick it. When there is only one file, it has no box and is already selected.
 
 If a source saves no video, the app tries the title's other sources by itself, and **Sources tried** in the row's details says why each failed. A source that stopped partway stays **Failed** so **Resume** can continue it. Pages in bulk never open a window: if nothing else works, the row fails, and **Resume** retries with the page showing.
 

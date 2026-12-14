@@ -10,6 +10,8 @@ defineProps<{
   action: string
   /** A browser can't save these, only hand over their links. */
   copies: boolean
+  /** The selection is a single file with no other copies, so there's no copy to choose. */
+  single?: boolean
 }>()
 defineEmits<{ clear: []; go: [] }>()
 </script>
@@ -19,8 +21,10 @@ defineEmits<{ clear: []; go: [] }>()
     <SquareCheck class="mark" :size="16" />
     <span class="text">{{ text }}</span>
     <span class="grow" />
-    <span class="each">Each title</span>
-    <DropdownSelect v-model="source" :options="SOURCE_CHOICES" label="Each title" />
+    <template v-if="!single">
+      <span class="each">Each title</span>
+      <DropdownSelect v-model="source" :options="SOURCE_CHOICES" label="Each title" />
+    </template>
     <button class="clear" type="button" @click="$emit('clear')">Clear</button>
     <button class="btn-primary go" type="button" @click="$emit('go')">
       <component :is="copies ? ClipboardCopy : ArrowDownToLine" :size="15" />

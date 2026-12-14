@@ -348,6 +348,12 @@ const selectionText = computed(() => {
   return parts.length ? `${parts.join(' + ')} selected` : ''
 })
 
+/** Nothing but a title's one file is selected. */
+const soleSelected = computed(() => {
+  const { folders, files } = tree.selection.value
+  return soleStream.value?.check === 'on' && !folders && files === 1
+})
+
 const actionLabel = computed(() => {
   const { count, complete } = queueSize.value
   const amount = count ? ` ${count}${complete ? '' : '+'}` : ''
@@ -577,6 +583,36 @@ const browsePlace = computed(() =>
     .map(({ node }) => shortLabel(node.label))
     .join(' › '),
 )
+/** A title page's one file: there's nothing to choose between, so it's selected without a box. */
+const soleStream = computed(() => {
+  if (props.view !== 'grid' || !isTitlePage.value || browseStreams.value.length !== 1) return null
+  // Filtered down to one isn't the same as only having one.
+  return browseChildren.value.filter((row) => row.node.kind === 'link').length === 1 ? browseStreams.value[0] : null
+})
+
+/** Ticked here rather than by hand, so leaving unticks it: visited titles mustn't pile up in the selection. */
+let autoTicked: number | null = null
+watch(
+  () => soleStream.value?.node.uid,
+  (uid) => {
+    const previous = autoTicked === null ? null : tree.rowOf(autoTicked)
+    if (previous?.check === 'on') tree.toggleCheck(previous)
+    autoTicked = null
+    const row = soleStream.value
+    if (uid === undefined || !row || row.check === 'on') return
+    tree.toggleCheck(row)
+    autoTicked = uid
+  },
+  { immediate: true },
+)
+
+/** The one file can be selected again after Clear, but not unticked: it has no box to show that. */
+function checkStream(row: VisibleRow, event: MouseEvent) {
+  if (soleStream.value && row.check === 'on') return
+  checkRow(row, event, browseCheckable.value)
+  if (soleStream.value) autoTicked = row.node.uid
+}
+
 /** What Select all covers: everything showing that has a box. */
 const browseCheckable = computed(() =>
   (isTitlePage.value ? browseStreams.value : gridRows.value).filter((row) => isCheckable(row.node)),
@@ -700,6 +736,7 @@ watch(
           :loading="!!browseRow?.node.loading"
           :error="browseRow?.node.error ?? null"
           :all-selected="allBrowseSelected"
+          :sole="!!soleStream"
           :copied="copied"
           :is-watched="(row) => watchlist.has(watchUrl(row), row.path)"
           :download-of="(row) => downloads.find(row.node.url)"
@@ -707,7 +744,7 @@ watch(
           @up="browseUp"
           @crumb="browseGo"
           @open="browseOpen"
-          @check="(row, event) => checkRow(row, event, browseCheckable)"
+          @check="(row, event) => (row.node.kind === 'link' ? checkStream(row, event) : checkRow(row, event, browseCheckable))"
           @watch="toggleWatch"
           @select-all="selectAllHere"
           @copy="copyLink"
@@ -740,6 +777,7 @@ watch(
         :text="selectionText"
         :action="actionLabel"
         :copies="!downloads.managed"
+        :single="soleSelected"
         @update:source="settings.setBulkSource"
         @clear="tree.clearSelection()"
         @go="goSelection"

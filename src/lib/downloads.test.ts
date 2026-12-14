@@ -8,6 +8,8 @@ import {
   entryMeta,
   pickSources,
   savedName,
+  targetFolder,
+  titleOf,
   formatBytes,
   formatDuration,
   kindFromAddress,
@@ -1075,5 +1077,79 @@ describe('videos on pages', () => {
     await settle()
     expect(classify).not.toHaveBeenCalled()
     expect(fake.started[0]).toMatchObject({ url: PAGE, mode: 'file', filePath: '/dl/old.mkv', exactName: false })
+  })
+})
+
+describe('title folders', () => {
+  const show = [
+    { key: 'catalog:series:top:', label: 'Popular' },
+    { key: 'meta:series:tt1', label: 'Bluey' },
+    { key: 'label:Season 1', label: 'Season 1' },
+  ]
+
+  it('finds the title among the folders', () => {
+    expect(titleOf({ path: show })).toBe('Bluey')
+    expect(titleOf({ path: [{ key: 'stream:movie:tt2', label: 'Wall-e' }] })).toBe('Wall-e')
+    expect(titleOf({ path: [{ key: 'label:Movies', label: 'Movies' }] })).toBeNull()
+  })
+
+  it('puts a title in its own folder, with the separator already in use', () => {
+    expect(targetFolder('/dl', { path: show }, true)).toBe('/dl/Bluey')
+    expect(targetFolder('C:\\Videos\\', { path: show }, true)).toBe('C:\\Videos\\Bluey')
+    expect(targetFolder('/dl', { path: show }, false)).toBe('/dl')
+    expect(targetFolder('/dl', { path: [] }, true)).toBe('/dl')
+  })
+
+  it("can't be led out of the folder by an addon's title", () => {
+    const named = (label: string) => targetFolder('/dl', { path: [{ key: 'meta:movie:x', label }] }, true)
+    expect(named('../../etc')).toBe('/dl/_.._etc')
+    expect(named('..')).toBe('/dl')
+    expect(named('Who? What: Why')).toBe('/dl/Who_ What_ Why')
+    expect(named('CON')).toBe('/dl/_CON')
+  })
+
+  it('downloads into the title folder', async () => {
+    const fake = fakeEngine()
+    const list = createDownloads(Promise.resolve(memory()), {
+      engine: fake.engine,
+      folder: async () => '/dl',
+      classify: async () => 'file',
+      titleFolders: () => true,
+    })
+    await list.downloadMany([{ ...opened('a'), path: show }])
+    await tick()
+    expect(fake.started[0]).toMatchObject({ folder: '/dl/Bluey' })
+  })
+})
+
+describe('force start', () => {
+  it('starts past the limit, and leaves the rest queued', async () => {
+    const { list, started } = managed(memory(), '/dl', () => 1)
+    await list.downloadMany([opened('a'), opened('b'), opened('c')])
+    await tick()
+    expect(started.map((job) => job.id)).toEqual(['a'])
+
+    await list.forceStart('c')
+    await tick()
+    expect(started.map((job) => job.id)).toEqual(['a', 'c'])
+    expect(statusOf(list, 'b')).toBe('queued')
+  })
+
+  it('starts paused and failed ones, but nothing running or done', async () => {
+    const { list, started, emit } = managed(memory(), '/dl', () => 1)
+    await list.downloadMany([opened('a'), opened('b')])
+    await tick()
+    await list.pause('b')
+    expect(statusOf(list, 'b')).toBe('paused')
+    await list.forceStart('b')
+    await tick()
+    expect(started.map((job) => job.id)).toEqual(['a', 'b'])
+
+    emit({ kind: 'failed', id: 'b', done: 5, error: 'gone', expired: false })
+    expect(statusOf(list, 'b')).toBe('failed')
+    await list.forceStart('a')
+    await list.forceStart('b')
+    await tick()
+    expect(started.map((job) => job.id)).toEqual(['a', 'b', 'b'])
   })
 })

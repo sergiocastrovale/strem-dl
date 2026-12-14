@@ -376,14 +376,6 @@ describe('linkFilterOf', () => {
   it('sorts common video files by extension, ignoring case and query', () => {
     expect(linkFilterOf('https://c.io/a/Film.MKV?token=1')).toBe('mkv')
     expect(linkFilterOf('https://c.io/a.mp4')).toBe('mp4')
-    expect(linkFilterOf('http://c.io/a.webm')).toBe('webm')
-  })
-
-  it('counts pages and addresses without an extension as websites', () => {
-    expect(linkFilterOf('https://www.youtube.com/watch?v=abc')).toBe('website')
-    expect(linkFilterOf('https://a.io/embed.html')).toBe('website')
-    expect(linkFilterOf('https://a.io/e/6h')).toBe('website')
-    expect(linkFilterOf('https://a.io/')).toBe('website')
   })
 
   it('puts everything else in other', () => {
@@ -392,12 +384,14 @@ describe('linkFilterOf', () => {
     expect(linkFilterOf('https://c.io/a.zip')).toBe('other')
     expect(linkFilterOf('https://c.io/a.m4v')).toBe('other')
     expect(linkFilterOf('nonsense')).toBe('other')
+    expect(linkFilterOf('http://c.io/a.webm')).toBe('other')
+    expect(linkFilterOf('https://a.io/e/6h')).toBe('other')
   })
 
   it('looks through redirect wrappers', () => {
     const wrap = (target: string) => `https://addon.app/go?u=${encodeURIComponent(target)}&t=movie`
     expect(linkFilterOf(wrap('https://c.io/a.avi'))).toBe('avi')
-    expect(linkFilterOf(wrap('https://playmogo.com/e/6h'))).toBe('website')
-    expect(linkFilterOf(wrap('javascript:alert(1).mp4'))).toBe('website')
+    expect(linkFilterOf(wrap('https://playmogo.com/e/6h'))).toBe('other')
+    expect(linkFilterOf(wrap('javascript:alert(1).mp4'))).toBe('other')
   })
 })

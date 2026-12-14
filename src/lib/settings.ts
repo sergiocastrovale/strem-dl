@@ -9,6 +9,7 @@ const SETUP_SKIPPED = 'setup-skipped'
 // Saved under its original name, so the choice survives.
 const BULK_SOURCE = 'bulk-copy'
 const HOME_VIEW = 'home-view'
+const TITLE_FOLDERS = 'title-folders'
 
 /** Which source of each title a bulk download takes. */
 export type SourceChoice = 'first' | 'best' | 'smallest' | 'all'
@@ -54,6 +55,7 @@ export function createSettings(database: Promise<Db>, { systemFolder, validate }
   const setupSkipped = ref(false)
   const bulkSource = ref<SourceChoice>('first')
   const homeView = ref<HomeViewMode>('grid')
+  const titleFolders = ref(true)
   const downloadFolder = computed(() => customFolder.value ?? defaultFolder.value)
 
   const ready = Promise.all([database, systemFolder()]).then(async ([db, system]) => {
@@ -65,6 +67,7 @@ export function createSettings(database: Promise<Db>, { systemFolder, validate }
     const source = await db.setting(BULK_SOURCE)
     bulkSource.value = SOURCE_CHOICES.find((choice) => choice.id === source)?.id ?? 'first'
     homeView.value = (await db.setting(HOME_VIEW)) === 'list' ? 'list' : 'grid'
+    titleFolders.value = (await db.setting(TITLE_FOLDERS)) !== 'false'
     return db
   })
   ready.catch((cause) => {
@@ -125,6 +128,11 @@ export function createSettings(database: Promise<Db>, { systemFolder, validate }
     await remember(HOME_VIEW, view)
   }
 
+  async function setTitleFolders(on: boolean) {
+    titleFolders.value = on
+    await remember(TITLE_FOLDERS, String(on))
+  }
+
   return {
     ready,
     error,
@@ -136,6 +144,8 @@ export function createSettings(database: Promise<Db>, { systemFolder, validate }
     setBulkSource,
     homeView,
     setHomeView,
+    titleFolders,
+    setTitleFolders,
     customFolder,
     defaultFolder,
     downloadFolder,

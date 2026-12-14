@@ -14,7 +14,7 @@ defineExpose({ focus: () => input.value?.focus() })
 <template>
   <div class="search" role="search">
     <label class="field field-box">
-      <Search class="icon" :size="15" />
+      <Search class="icon" :size="18" />
       <input
         ref="input"
         v-model="model"
@@ -62,8 +62,8 @@ defineExpose({ focus: () => input.value?.focus() })
   gap: 8px;
   align-items: center;
   min-width: 200px;
-  height: 34px;
-  padding: 0 10px 0 12px;
+  height: 44px;
+  padding: 0 12px 0 14px;
   background: var(--field);
   border: 1px solid var(--field-border);
   border-radius: 8px;
@@ -76,7 +76,7 @@ defineExpose({ focus: () => input.value?.focus() })
 input {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 17px;
   background: none;
   border: 0;
 }
@@ -93,7 +93,7 @@ input {
 .filters {
   display: flex;
   flex: none;
-  height: 34px;
+  height: 44px;
   overflow: hidden;
   border: 1px solid var(--field-border);
   border-radius: 8px;
@@ -102,9 +102,9 @@ input {
 .filter {
   display: flex;
   align-items: center;
-  padding: 0 10px;
+  padding: 0 14px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.04em;
 }
